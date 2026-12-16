@@ -52,7 +52,40 @@ class SimulationConfig(BaseModel):
 
     @classmethod
     def from_masterparams(cls, mp: MasterParams, **kwargs):
+        if mp.PLANT == "mujoco":
+            kwargs = {**MUJOCO_PLANT, **kwargs}
         return SimulationConfig(
             SimulationTimeout=mp.simulation.duration_ms / 1000,
             **kwargs,
         )
+
+
+MUJOCO_PLANT = dict(
+    SimulationName="test_mujoco",
+    SimulationDescription="Launch a python engine to run a MuJoCo simulation of the elbow with muscles and a "
+    "python engine to control the simulation",
+    EngineConfigs=[
+        EngineConfig(
+            EngineType="python_grpc",
+            EngineName="mujoco_simulator",
+            ServerAddress="0.0.0.0:1234",
+            PythonFileName="src/neurocontroller/nrp_mujoco_engine.py",
+        ),
+        EngineConfig(
+            EngineType="python_grpc",
+            EngineName="nest_client",
+            ServerAddress="0.0.0.0:1235",
+            PythonFileName="src/neurocontroller/nrp_neural_engine.py",
+        ),
+    ],
+    DataPackProcessingFunctions=[
+        DataPackProcessingFunction(
+            Name="to_mujoco",
+            FileName="src/neurocontroller/nrp_tf_from_nest_to_mujoco.py",
+        ),
+        DataPackProcessingFunction(
+            Name="from_mujoco",
+            FileName="src/neurocontroller/nrp_tf_from_mujoco.py",
+        ),
+    ],
+)

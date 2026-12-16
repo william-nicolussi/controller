@@ -1,6 +1,6 @@
 import os
 from pathlib import Path
-from typing import ClassVar
+from typing import ClassVar, Literal
 
 from pydantic import BaseModel, Field, computed_field
 
@@ -29,6 +29,7 @@ class MasterParams(BaseModel):
 
     USE_CEREBELLUM: bool = True
     GUI_PYBULLET: bool = False
+    PLANT: Literal["bullet", "mujoco"] = "bullet"  # mujoco
     SAVE_WEIGHTS_CEREB: bool = True
 
     NJT: int = 1
