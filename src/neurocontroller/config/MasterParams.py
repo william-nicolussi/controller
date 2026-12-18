@@ -52,6 +52,12 @@ class MasterParams(BaseModel):
 
     @computed_field
     @property
+    def scale_torque(self) -> float:
+        """Rate difference [Hz] per N*m at the elbow: SCALE_TORQUE env variable, else the plant default."""
+        return float(os.getenv("SCALE_TORQUE", 350.0 if self.PLANT == "bullet" else 30.0))
+
+    @computed_field
+    @property
     # stores copies of yamls used
     def bsb_config_copies(self) -> BSBConfigCopies:
         return BSBConfigCopies.create(self.bsb_config_paths)

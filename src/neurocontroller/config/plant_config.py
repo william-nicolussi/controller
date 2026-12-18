@@ -61,11 +61,12 @@ class PlantConfig:
         self.N_NEURONS: int = self.master_config.brain.population_size
 
         # Plant interaction parameters
-        if self.master_config.PLANT == "bullet":
-            self.SCALE_TORQUE: float = 350.0
-        else:
-            self.SCALE_TORQUE: float = 30.0
-        self.BUFFER_SIZE_S: float = 1.0 / 100.0
+        # if self.master_config.PLANT == "bullet":
+        #     self.SCALE_TORQUE: float = 350.0
+        # else:
+        #     self.SCALE_TORQUE: float = 30.0
+        # self.BUFFER_SIZE_S: float = 1.0 / 100.0
+        self.SCALE_TORQUE: float = self.master_config.scale_torque
 
         # Sensory Neuron parameters from MasterConfig
         self.SENS_NEURON_BASE_RATE: float = (
