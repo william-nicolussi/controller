@@ -19,12 +19,13 @@ EE_SITE = "wrist"           # end effector: the wrist of the model
 W = 0.2
 P_VALUE = 3.0
 RHO_MAX = 0.98
+T_C_MS = 5.0    # time constant [ms] of the activations (ActivationCompensator); None: u = act_target
 
 SHOULDER, ELBOW, HAND = range(3)    # order of joint_data, as in PlantSimulator and plant_plotting
 
 
 def _bio_arm_code():
-    """Arm and OnlineSolver of bio-arm-code, and its folder."""
+    """Arm, OnlineSolver and ActivationCompensator of bio-arm-code, and its folder."""
     path = os.getenv(BIO_ARM_CODE_ENV)
     if not path or not os.path.isfile(os.path.join(path, "src", "model", "arm.py")):
         raise RuntimeError(
@@ -32,10 +33,11 @@ def _bio_arm_code():
         )
     if path not in sys.path:
         sys.path.insert(0, path)
+    from src.model.activation_compensator import ActivationCompensator
     from src.model.arm import Arm
     from src.model.solver import OnlineSolver
 
-    return Arm, OnlineSolver, path
+    return Arm, OnlineSolver, ActivationCompensator, path
 
 
 class MujocoPlantSimulator:
@@ -55,7 +57,7 @@ class MujocoPlantSimulator:
         if master.plotting.CAPTURE_VIDEO:
             self.log.warning("CAPTURE_VIDEO is for the PyBullet plant: no frames are captured")
 
-        Arm, OnlineSolver, bio_path = _bio_arm_code()
+        Arm, OnlineSolver, ActivationCompensator, bio_path = _bio_arm_code()
         self.arm = Arm.elbow(os.path.join(bio_path, ELBOW_MODEL))
         self.model = self.arm.simulation_model(timestep_ms=config.RESOLUTION_MS)
         gravity = master.experiment.z_gravity_magnitude if master.experiment.enable_gravity else 0.0
@@ -74,6 +76,7 @@ class MujocoPlantSimulator:
         self.data.qpos[:], _ = self.arm.full_qpos(theta_0)
         self.data.act[self.idx] = self._activations(theta_0, np.zeros(1), self._holding_torque(theta_0))
         mujoco.mj_forward(self.model, self.data)
+        self.compensator = ActivationCompensator(self.model, self.idx, self.data.act[self.idx], T_C_MS)
         self.locked_deg = None      # angle [deg] where the elbow is locked, None while it moves
 
         self.num_total_steps = len(config.time_vector_total_s)
@@ -81,7 +84,8 @@ class MujocoPlantSimulator:
                            for _ in range(master.NJT + master.JOINTS_NO_CONTROL)]
         self.ee_data: EEData = EEData.empty(self.num_total_steps)
         n_muscles = self.arm.n_muscles
-        self.muscle_data = dict(u=np.zeros((self.num_total_steps, n_muscles)),
+        self.muscle_data = dict(act_target=np.zeros((self.num_total_steps, n_muscles)),
+                                u=np.zeros((self.num_total_steps, n_muscles)),
                                 act=np.zeros((self.num_total_steps, n_muscles)),
                                 tau_req=np.zeros(self.num_total_steps),
                                 tau_muscle=np.zeros(self.num_total_steps),
@@ -120,12 +124,13 @@ class MujocoPlantSimulator:
         if curr_section == TrialSection.TIME_MOVE:
             self.locked_deg = None
             tau_req = np.array([elbow_torque])
-            u = self._activations(theta, theta_dot, tau_req)
+            act_target = self._activations(theta, theta_dot, tau_req)
         else:
             if self.locked_deg is None:     # lock where the elbow is now
                 self.locked_deg = theta.copy()
             tau_req = self._holding_torque(self.locked_deg)
-            u = self._activations(self.locked_deg, np.zeros(1), tau_req)
+            act_target = self._activations(self.locked_deg, np.zeros(1), tau_req)
+        u = self.compensator.get_u(act_target)
 
         self.data.ctrl[:] = 0.0
         self.data.ctrl[self.idx] = u
@@ -139,7 +144,7 @@ class MujocoPlantSimulator:
         self.ee_data.record_step(step, ee_pos_m, ee_vel_m_list)
         info = self.solver.last
         m = self.muscle_data
-        m["u"][step], m["act"][step] = u, self.data.act[self.idx]
+        m["act_target"][step], m["u"][step], m["act"][step] = act_target, u, self.data.act[self.idx]
         m["tau_req"][step] = tau_req[0]
         m["tau_muscle"][step] = (self.arm.full_qpos(theta)[1].T @ self.data.qfrc_actuator)[0]
         m["rho"][step], m["saturated"][step] = info.get("rho", np.nan), bool(info.get("saturated", False))
@@ -165,7 +170,8 @@ class MujocoPlantSimulator:
 
         muscle_file = final_filename.with_name("muscle_data.npz")
         np.savez(muscle_file, muscles=np.array(self.arm.muscle_names), t_s=self.config.time_vector_total_s,
-                 W=W, p=P_VALUE, rho_max=RHO_MAX, **self.muscle_data)
+                 W=W, p=P_VALUE, rho_max=RHO_MAX, t_c_ms=np.nan if T_C_MS is None else T_C_MS,
+                 **self.muscle_data)
         self.log.info("Muscle data saved", path=str(muscle_file),
                       saturated_steps=int(self.muscle_data["saturated"].sum()),
                       rho_max=float(np.nanmax(self.muscle_data["rho"])))
