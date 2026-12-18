@@ -65,7 +65,7 @@ class PlantConfig:
         #     self.SCALE_TORQUE: float = 350.0
         # else:
         #     self.SCALE_TORQUE: float = 30.0
-        # self.BUFFER_SIZE_S: float = 1.0 / 100.0
+        self.BUFFER_SIZE_S: float = 1.0 / 100.0
         self.SCALE_TORQUE: float = self.master_config.scale_torque
 
         # Sensory Neuron parameters from MasterConfig
