@@ -10,7 +10,7 @@ class PlantConfig:
     """
     Manages all configuration parameters for the robotic plant simulation.
     """
-
+    
     def __init__(
         self,
         master_params: MasterParams,
@@ -61,7 +61,10 @@ class PlantConfig:
         self.N_NEURONS: int = self.master_config.brain.population_size
 
         # Plant interaction parameters
-        self.SCALE_TORQUE: float = 350.0
+        if self.master_config.PLANT == "bullet":
+            self.SCALE_TORQUE: float = 350.0
+        else:
+            self.SCALE_TORQUE: float = 30.0
         self.BUFFER_SIZE_S: float = 1.0 / 100.0
 
         # Sensory Neuron parameters from MasterConfig

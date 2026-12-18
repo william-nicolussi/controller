@@ -29,7 +29,7 @@ class MasterParams(BaseModel):
 
     USE_CEREBELLUM: bool = True
     GUI_PYBULLET: bool = False
-    PLANT: Literal["bullet", "mujoco"] = "bullet"  # mujoco
+    PLANT: Literal["bullet", "mujoco"] = "mujoco"  # mujoco
     SAVE_WEIGHTS_CEREB: bool = True
 
     NJT: int = 1
